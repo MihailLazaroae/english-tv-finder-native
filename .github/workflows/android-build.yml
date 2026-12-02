@@ -1,0 +1,74 @@
+name: English TV Finder Android verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/**
+      - scripts/prepare-model.sh
+      - .github/workflows/android-build.yml
+      - '*.gradle'
+      - gradle.properties
+permissions:
+  contents: read
+concurrency:
+  group: english-tv-native-alpha
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: bash scripts/prepare-model.sh
+      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Record APK identity
+        working-directory: app/build/outputs/apk/debug
+        run: |
+          sha256sum app-debug.apk | tee SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app-debug.apk | tee signing.txt
+      - name: Smoke test on Android 16
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          sdkmanager 'emulator' 'platform-tools' 'system-images;android-36;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd --force -n english-tv-api36 -k 'system-images;android-36;google_apis;x86_64'
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -avd english-tv-api36 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 160 adb wait-for-device
+          timeout 160 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install app/build/outputs/apk/debug/app-debug.apk | tee evidence/install.txt
+          adb shell am start -W -n ro.englishtv.finder/.MainActivity | tee evidence/launch.txt
+          sleep 5
+          adb shell uiautomator dump /sdcard/english-tv-view.xml
+          adb pull /sdcard/english-tv-view.xml evidence/view.xml
+          adb exec-out screencap -p > evidence/screen.png
+          adb logcat -d -b crash > evidence/crash.log
+          grep -q 'CC · EN OFF' evidence/view.xml
+          adb shell pidof ro.englishtv.finder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: English-TV-Finder-native-debug
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS
+            app/build/outputs/apk/debug/signing.txt
+            app/build/reports/lint-results-debug.html
+            evidence/
