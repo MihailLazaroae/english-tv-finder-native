@@ -9,7 +9,7 @@ on:
       - '*.gradle'
       - gradle.properties
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: english-tv-native-alpha
   cancel-in-progress: true
@@ -53,8 +53,8 @@ jobs:
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-36;google_apis;x86_64'
           printf 'no\n' | avdmanager create avd --force -n english-tv-api36 -k 'system-images;android-36;google_apis;x86_64'
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          emulator -avd english-tv-api36 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
+          "$ANDROID_HOME/emulator/emulator" -avd english-tv-api36 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
+          trap 'cat evidence/emulator.log; adb emu kill || true' EXIT
           timeout 160 adb wait-for-device
           timeout 160 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
           adb shell input keyevent 82
@@ -67,6 +67,7 @@ jobs:
           adb logcat -d -b crash > evidence/crash.log
           grep -q 'CC · EN OFF' evidence/view.xml
           adb shell pidof ro.englishtv.finder
+          python3 scripts/exercise_ui.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,3 +80,18 @@ jobs:
             app/build/outputs/apk/debug/signing.txt
             app/build/reports/lint-results-debug.html
             evidence/
+      - name: Publish installable alpha and evidence
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk English-TV-Finder-4.0-alpha.apk
+          cp app/build/outputs/apk/debug/signing.txt signing.txt
+          sha256sum English-TV-Finder-4.0-alpha.apk > SHA256SUMS
+          tar -czf validation-evidence.tar.gz evidence app/build/reports/lint-results-debug.html
+          cat > release-notes.txt <<'NOTES'
+          Installable development APK. Build, lint, signature verification and Android 16 launch are automated. UI observations are included in validation-evidence.tar.gz.
+          Live television transcription accuracy, <=3 second latency and 30-minute playback acceptance remain pending review and measurement.
+          This APK uses a build-specific debug signing key. A future APK with a different key requires uninstalling this build first, which removes saved preferences.
+          NOTES
+          gh release create "v4.0-alpha.${{ github.run_number }}" English-TV-Finder-4.0-alpha.apk SHA256SUMS signing.txt validation-evidence.tar.gz --target "$GITHUB_SHA" --prerelease --title "English TV Finder 4.0 alpha ${{ github.run_number }}" --notes-file release-notes.txt
