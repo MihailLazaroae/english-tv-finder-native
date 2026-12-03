@@ -14,6 +14,7 @@ android {
     androidResources { noCompress += ['zip'] }
 }
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
 }

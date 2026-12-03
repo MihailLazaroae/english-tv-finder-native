@@ -83,11 +83,9 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest r){r.deny();}
             @Override public void onShowCustomView(View view,CustomViewCallback cb){if(full!=null){cb.onCustomViewHidden();return;}full=view;fullCallback=cb;setFullscreen(true);web.setVisibility(View.GONE);stage.addView(view,0,new FrameLayout.LayoutParams(-1,-1));caption.bringToFront();}
             @Override public void onHideCustomView(){hideFull();}});
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(receiver, new IntentFilter(CaptionService.ACTION), Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(receiver, new IntentFilter(CaptionService.ACTION), CaptionService.PERMISSION, null);
-        }
+        androidx.core.content.ContextCompat.registerReceiver(this, receiver,
+                new IntentFilter(CaptionService.ACTION), CaptionService.PERMISSION, null,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         applyCaptionStyle();
         selectStation(Math.max(0, Math.min(stations.length - 1, preferences.getInt("station", 0))));
         cc.setOnClickListener(v->{if(active||pending){stopCC();return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},RECORD);return;}requestCapture();});
