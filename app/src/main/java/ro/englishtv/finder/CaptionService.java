@@ -70,6 +70,9 @@ public class CaptionService extends Service {
         if(!marker.createNewFile()&&!marker.isFile())throw new IOException("Marker");return dir;
     }
     private AudioRecord createRecorder(int rate){
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            throw new SecurityException("Playback capture permission revoked");
+        }
         int min=AudioRecord.getMinBufferSize(rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
         if(min<=0)throw new IllegalStateException("Unsupported audio format");
         AudioPlaybackCaptureConfiguration config=new AudioPlaybackCaptureConfiguration.Builder(projection)

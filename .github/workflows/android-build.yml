@@ -37,6 +37,9 @@ jobs:
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: bash scripts/prepare-model.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Print lint diagnostics
+        if: always()
+        run: cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt || true
       - name: Record APK identity
         working-directory: app/build/outputs/apk/debug
         run: |
