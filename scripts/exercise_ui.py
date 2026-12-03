@@ -44,17 +44,20 @@ try:
     tap(root, ['Play', 'Play video', 'Watch live', 'Play Video'])
     time.sleep(10)
     root = snapshot('play-attempt')
+    tap(root, ['Subtitles/CC turned on'])
     if not tap(root, ['CC · EN OFF']):
         raise RuntimeError('CC control not found')
-    for index in range(6):
+    for index in range(10):
         time.sleep(3)
         root = snapshot('consent-' + str(index))
-        tap(root, ['While using the app', 'Allow', 'Start now', 'Start', 'Share screen', 'Entire screen'])
+        tap(root, ['While using the app', 'Allow', 'Start now', 'Start', 'Share screen', 'Entire screen', 'Share one app'])
     time.sleep(30)
     root = snapshot('cc-result')
-    tap(root, ['CC · EN ON'])
+    if not tap(root, ['CC · EN ON']):
+        raise RuntimeError('Capture did not reach CC ON')
     time.sleep(3)
-    snapshot('cc-off')
+    root = snapshot('cc-off')
+    assert any(n.get('text') == 'CC · EN OFF' for n in root.iter('node'))
     adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
     adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
     time.sleep(3)
