@@ -26,13 +26,14 @@ def snapshot(label):
     return root
 
 def tap(root, labels):
-    for node in root.iter('node'):
-        text = node.get('text') or node.get('content-desc') or ''
-        if any(label.casefold() == text.casefold() for label in labels):
-            coords = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
-            if len(coords) == 4:
-                adb('shell', 'input', 'tap', str((coords[0] + coords[2]) // 2), str((coords[1] + coords[3]) // 2))
-                return True
+    for label in labels:
+        for node in root.iter('node'):
+            text = node.get('text') or node.get('content-desc') or ''
+            if label.casefold() == text.casefold():
+                coords = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
+                if len(coords) == 4:
+                    adb('shell', 'input', 'tap', str((coords[0] + coords[2]) // 2), str((coords[1] + coords[3]) // 2))
+                    return True
     return False
 
 try:
@@ -50,7 +51,7 @@ try:
     for index in range(10):
         time.sleep(3)
         root = snapshot('consent-' + str(index))
-        tap(root, ['While using the app', 'Allow', 'Start now', 'Start', 'Share screen', 'Entire screen', 'Share one app'])
+        tap(root, ['While using the app', 'Allow', 'Start now', 'Start', 'Share screen', 'Share entire screen', 'Entire screen', 'Share one app'])
     time.sleep(30)
     root = snapshot('cc-result')
     if not tap(root, ['CC · EN ON']):
