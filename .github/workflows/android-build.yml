@@ -31,6 +31,9 @@ jobs:
           gradle-version: '8.9'
           cache-disabled: true
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: bash scripts/prepare-model.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
