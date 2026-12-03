@@ -51,7 +51,11 @@ jobs:
           set -euo pipefail
           mkdir -p evidence
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-36;google_apis;x86_64'
-          printf 'no\n' | avdmanager create avd --force -n english-tv-api36 -k 'system-images;android-36;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n english-tv-api36 --device pixel_2 --path "$ANDROID_AVD_HOME/english-tv-api36.avd" -k 'system-images;android-36;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          test -f "$ANDROID_AVD_HOME/english-tv-api36.ini"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -avd english-tv-api36 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
           trap 'cat evidence/emulator.log; adb emu kill || true' EXIT
