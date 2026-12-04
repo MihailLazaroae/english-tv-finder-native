@@ -112,7 +112,6 @@ public class MainActivity extends Activity {
         });
         playerView = new PlayerView(this);
         playerView.setPlayer(player);
-        playerView.setKeepContentOnPlayerReset(false);
         stage.addView(playerView, 0, new FrameLayout.LayoutParams(-1, -1));
         WebSettings ws=web.getSettings();ws.setJavaScriptEnabled(true);ws.setDomStorageEnabled(true);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setJavaScriptCanOpenWindowsAutomatically(false);ws.setSupportMultipleWindows(false);ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);ws.setSafeBrowsingEnabled(true);
         web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(!r.isForMainFrame())return false;return !allowed(r.getUrl());}
