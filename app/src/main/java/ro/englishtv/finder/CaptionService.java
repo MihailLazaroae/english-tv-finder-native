@@ -27,8 +27,9 @@ public class CaptionService extends Service {
         @Override public void onStop(){ halt(); stopSelf(); }
     };
     @Override public IBinder onBind(Intent intent){return null;}
-    private void send(String kind,String text){
-        Intent i=new Intent(ACTION).setPackage(getPackageName()); i.putExtra("kind",kind); i.putExtra("text",text); i.putExtra("session",session); sendBroadcast(i,PERMISSION);
+    private void send(String kind,String text){ send(kind, text, 0); }
+    private void send(String kind,String text,long wordEndNs){
+        Intent i=new Intent(ACTION).setPackage(getPackageName()); i.putExtra("kind",kind); i.putExtra("text",text); i.putExtra("wordEndNs",wordEndNs); i.putExtra("session",session); sendBroadcast(i,PERMISSION);
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null || STOP.equals(intent.getAction())){halt();stopSelf();return START_NOT_STICKY;}
@@ -90,6 +91,8 @@ public class CaptionService extends Service {
             if(ar.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException("AudioRecord unavailable");
             recorder=ar;
             try(Recognizer rec=new Recognizer(model,(float)rate)){
+                rec.setWords(true);
+                rec.setPartialWords(true);
                 if(!running)return;ar.startRecording();send("status","CC activ · aștept sunetul TV");
                 short[] samples=new short[rate/5];long lastAudio=SystemClock.elapsedRealtime(),lastText=lastAudio;String previous="";boolean warned=false;
                 while(running){
@@ -97,7 +100,16 @@ public class CaptionService extends Service {
                     long now=SystemClock.elapsedRealtime();long energy=0;for(int i=0;i<count;i++)energy+=Math.abs((int)samples[i]);
                     if(energy/count>8){lastAudio=now;warned=false;}
                     boolean done=rec.acceptWaveForm(samples,count);String json=done?rec.getResult():rec.getPartialResult();String text=new JSONObject(json).optString(done?"text":"partial","").trim();
-                    if(!text.isEmpty()&&!text.equals(previous)){send("caption",text);previous=text;lastText=now;}
+                    if(!text.isEmpty()&&!text.equals(previous)){long wordEndNs = 0;
+                        org.json.JSONArray words = new JSONObject(json).optJSONArray(done ? "result" : "partial_result");
+                        AudioTimestamp timestamp = new AudioTimestamp();
+                        if (words != null && words.length() > 0
+                                && ar.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
+                            double end = words.getJSONObject(words.length() - 1).optDouble("end", -1);
+                            if (end >= 0) wordEndNs = timestamp.nanoTime
+                                    + (long)((end * rate - timestamp.framePosition) * 1_000_000_000.0 / rate);
+                        }
+                        send("caption",text,wordEndNs);previous=text;lastText=now;}
                     if(now-lastAudio>9000&&!warned){send("status","Nu primesc sunet capturabil. Postul poate bloca transcrierea sau poate fi oprit.");warned=true;}
                     else if(now-lastText>12000&&!warned){send("status","Sunet detectat; aștept vorbire inteligibilă în engleză.");lastText=now;}
                 }

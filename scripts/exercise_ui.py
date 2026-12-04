@@ -88,5 +88,13 @@ try:
     (out / 'stability.json').write_text(json.dumps(dict(duration=time.monotonic()-started, samples=samples), indent=2))
 finally:
     (out / 'ui-events.json').write_text(json.dumps(events, indent=2, ensure_ascii=False))
-    (out / 'logcat.txt').write_bytes(adb('logcat', '-d'))
+    logs = adb('logcat', '-d')
+    (out / 'logcat.txt').write_bytes(logs)
+    timings = [int(value) for value in re.findall(rb'word_end_to_ui_ms=(\\d+)', logs)]
+    if timings:
+        timings.sort()
+        (out / 'latency.json').write_text(json.dumps(dict(
+            method='Vosk word-end offset mapped to AudioRecord monotonic timestamp, then next UI animation callback; timestamp estimate, no independent acoustic ground truth',
+            count=len(timings), median_ms=timings[len(timings)//2],
+            p95_ms=timings[min(len(timings)-1, int(len(timings)*0.95))], max_ms=max(timings)), indent=2))
     (out / 'crash.log').write_bytes(adb('logcat', '-d', '-b', 'crash'))

@@ -58,7 +58,14 @@ public class MainActivity extends Activity {
     private final BroadcastReceiver receiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         if (i.getLongExtra("session", 0) != session) return;
         String kind=i.getStringExtra("kind"),text=i.getStringExtra("text");if(kind==null)return;
-        switch(kind){case "caption":if(active){caption.setText(text);caption.setVisibility(View.VISIBLE);ui.removeCallbacks(expireCaption);ui.postDelayed(expireCaption, 4500);}break;
+        switch(kind){case "caption":if(active){caption.setText(text);caption.setVisibility(View.VISIBLE);
+                    long wordEndNs = i.getLongExtra("wordEndNs", 0);
+                    if (wordEndNs > 0 && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        caption.postOnAnimation(() -> {
+                            long latencyMs = (System.nanoTime() - wordEndNs) / 1_000_000;
+                            android.util.Log.i("CaptionTiming", "word_end_to_ui_ms=" + latencyMs);
+                        });
+                    }ui.removeCallbacks(expireCaption);ui.postDelayed(expireCaption, 4500);}break;
             case "status":if(active)status.setText(text);break;
             case "error":status.setText(text);setActive(false);break;
             case "stopped":setActive(false);break;}
