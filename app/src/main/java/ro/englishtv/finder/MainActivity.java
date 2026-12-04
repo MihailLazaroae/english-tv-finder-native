@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean playing) {
-                playerView.setContentDescription(playing ? "TV playing" : "TV paused or buffering");
+                status.setContentDescription(playing ? "TV playing" : "TV paused or buffering");
             }
             @Override public void onPlayerError(PlaybackException error) {
                 status.setText("Redare indisponibilă: " + error.getErrorCodeName());
