@@ -36,35 +36,57 @@ def tap(root, labels):
                     return True
     return False
 
+def captions(root):
+    return [n.get('text') for n in root.iter('node')
+            if n.get('content-desc') == 'Generated English captions' and n.get('text')]
+
 try:
     time.sleep(20)
-    root = snapshot('initial')
-    tap(root, ['Accept all', 'Accept', 'I agree', 'Agree and close', 'Allow all'])
-    time.sleep(10)
-    root = snapshot('page')
-    tap(root, ['Play', 'Play video', 'Watch live', 'Play Video'])
-    time.sleep(10)
-    root = snapshot('play-attempt')
-    tap(root, ['Subtitles/CC turned on'])
-    if not tap(root, ['CC · EN OFF']):
-        raise RuntimeError('CC control not found')
+    root = snapshot('native-playback')
+    assert any(n.get('content-desc') == 'TV playing' for n in root.iter('node')), 'Native TV not playing'
+    assert tap(root, ['CC · EN OFF'])
     for index in range(10):
         time.sleep(3)
         root = snapshot('consent-' + str(index))
+        if any(n.get('text') == 'CC · EN ON' for n in root.iter('node')):
+            break
         tap(root, ['While using the app', 'Allow', 'Start now', 'Start', 'Share screen', 'Share entire screen', 'Entire screen', 'Share one app'])
-    time.sleep(30)
-    root = snapshot('cc-result')
-    if not tap(root, ['CC · EN ON']):
-        raise RuntimeError('Capture did not reach CC ON')
+    recognized = []
+    for index in range(6):
+        time.sleep(10)
+        root = snapshot('recognition-' + str(index))
+        recognized.extend(captions(root))
+        if recognized:
+            break
+    assert recognized, 'No locally generated captions observed'
+    assert tap(root, ['Ecran complet'])
     time.sleep(3)
-    root = snapshot('cc-off')
-    assert any(n.get('text') == 'CC · EN OFF' for n in root.iter('node'))
+    root = snapshot('fullscreen')
+    assert any(n.get('text', '').casefold() == 'ieșire ecran complet' for n in root.iter('node'))
     adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
     adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
     time.sleep(3)
-    snapshot('landscape')
+    root = snapshot('landscape')
+    started = time.monotonic()
+    pid = adb('shell', 'pidof', 'ro.englishtv.finder').strip()
+    samples = []
+    for minute in range(31):
+        if minute:
+            time.sleep(max(0, started + minute * 60 - time.monotonic()))
+        assert adb('shell', 'pidof', 'ro.englishtv.finder').strip() == pid, 'App restarted'
+        root = snapshot('stability-' + str(minute))
+        assert any(n.get('text') == 'CC · EN ON' for n in root.iter('node')), 'CC stopped'
+        assert any(n.get('content-desc') == 'TV playing' for n in root.iter('node')), 'Player stalled'
+        samples.append(dict(elapsed=time.monotonic()-started, generated_captions=captions(root)))
+        (out / ('memory-' + str(minute) + '.txt')).write_bytes(adb('shell', 'dumpsys', 'meminfo', 'ro.englishtv.finder'))
+    root = snapshot('before-stop')
+    assert tap(root, ['CC · EN ON'])
+    time.sleep(3)
+    root = snapshot('cc-off')
+    assert any(n.get('text') == 'CC · EN OFF' for n in root.iter('node'))
+    assert not captions(root), 'Caption remains after CC off'
+    (out / 'stability.json').write_text(json.dumps(dict(duration=time.monotonic()-started, samples=samples), indent=2))
 finally:
     (out / 'ui-events.json').write_text(json.dumps(events, indent=2, ensure_ascii=False))
     (out / 'logcat.txt').write_bytes(adb('logcat', '-d'))
     (out / 'crash.log').write_bytes(adb('logcat', '-d', '-b', 'crash'))
-    print('UI exercise captures observations. Live playback and caption accuracy require review.')

@@ -12,6 +12,12 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import java.util.*;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
 
 /** Native player with in-app CC toggle, including while WebView video is fullscreen. */
 public class MainActivity extends Activity {
@@ -43,6 +49,12 @@ public class MainActivity extends Activity {
     private final Runnable expireCaption = () -> caption.setVisibility(View.GONE);
     private int stationIndex;
     private long session;
+    private ExoPlayer player;
+    private PlayerView playerView;
+    private boolean nativeFullscreen;
+    private Button fullscreenButton;
+    private static final String FRANCE24_STREAM =
+            "https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_900.m3u8";
     private final BroadcastReceiver receiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         if (i.getLongExtra("session", 0) != session) return;
         String kind=i.getStringExtra("kind"),text=i.getStringExtra("text");if(kind==null)return;
@@ -67,6 +79,14 @@ public class MainActivity extends Activity {
         cc.setText("CC · EN OFF");
         toolbar.addView(cc);
         root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
+        fullscreenButton = new Button(this);
+        fullscreenButton.setText("Ecran complet");
+        fullscreenButton.setOnClickListener(v -> {
+            nativeFullscreen = !nativeFullscreen;
+            setFullscreen(nativeFullscreen);
+            fullscreenButton.setText(nativeFullscreen ? "Ieșire ecran complet" : "Ecran complet");
+        });
+        root.addView(fullscreenButton);
         status=new TextView(this);status.setPadding(12,6,12,6);status.setText("Alege postul. CC EN generează text din sunetul capturabil.");root.addView(status,new LinearLayout.LayoutParams(-1,-2));
         stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));web=new WebView(this);stage.addView(web,new FrameLayout.LayoutParams(-1,-1));caption=new TextView(this);caption.setTextSize(23);caption.setTextColor(Color.WHITE);caption.setBackgroundColor(0xe8000000);caption.setGravity(Gravity.CENTER);caption.setPadding(12,8,12,8);caption.setMaxLines(3);FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);cp.bottomMargin=16;stage.addView(caption,cp);caption.setVisibility(View.GONE);setContentView(root);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -75,6 +95,25 @@ public class MainActivity extends Activity {
             return insets;
         });
         root.requestApplyInsets();
+        caption.setContentDescription("Generated English captions");
+        player = new ExoPlayer.Builder(this).build();
+        player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
+        player.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean playing) {
+                playerView.setContentDescription(playing ? "TV playing" : "TV paused or buffering");
+            }
+            @Override public void onPlayerError(PlaybackException error) {
+                status.setText("Redare indisponibilă: " + error.getErrorCodeName());
+                stopCC();
+            }
+        });
+        playerView = new PlayerView(this);
+        playerView.setPlayer(player);
+        playerView.setKeepContentOnPlayerReset(false);
+        stage.addView(playerView, 0, new FrameLayout.LayoutParams(-1, -1));
         WebSettings ws=web.getSettings();ws.setJavaScriptEnabled(true);ws.setDomStorageEnabled(true);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setJavaScriptCanOpenWindowsAutomatically(false);ws.setSupportMultipleWindows(false);ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);ws.setSafeBrowsingEnabled(true);
         web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(!r.isForMainFrame())return false;return !allowed(r.getUrl());}
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())status.setText("Sursa TV nu s-a încărcat. Unele televiziuni nu acceptă playerul nativ.");}
@@ -96,7 +135,25 @@ public class MainActivity extends Activity {
         stationIndex = index;
         preferences.edit().putInt("station", index).apply();
         status.setText(stations[index][0]);
-        web.loadUrl(stations[index][1]);
+        player.stop();
+        nativeFullscreen = false;
+        setFullscreen(false);
+        fullscreenButton.setText("Ecran complet");
+        if (index == 0) {
+            web.loadUrl("about:blank");
+            web.setVisibility(View.GONE);
+            playerView.setVisibility(View.VISIBLE);
+            fullscreenButton.setVisibility(View.VISIBLE);
+            player.setMediaItem(MediaItem.fromUri(FRANCE24_STREAM));
+            player.prepare();
+            player.play();
+        } else {
+            playerView.setVisibility(View.GONE);
+            fullscreenButton.setVisibility(View.GONE);
+            web.setVisibility(View.VISIBLE);
+            web.loadUrl(stations[index][1]);
+        }
+        caption.bringToFront();
     }
 
     private void showStations() {
@@ -216,7 +273,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==CAPTURE){boolean wanted=pending;pending=false;if(wanted&&result==RESULT_OK&&data!=null){session=SystemClock.elapsedRealtimeNanos();setActive(true);status.setText("Pornesc transcrierea…");Intent i=new Intent(this,CaptionService.class).putExtra(CaptionService.EXTRA_TOKEN,data).putExtra("session",session);try{startForegroundService(i);}catch(Exception e){setActive(false);status.setText("Android nu a permis pornirea capturii.");}}else status.setText("Subtitrare neactivată.");}}
     private void setActive(boolean on){active=on;cc.setText(on?"CC · EN ON":"CC · EN OFF");if(!on){ui.removeCallbacks(expireCaption);caption.setText("");caption.setVisibility(View.GONE);}}
     private void stopCC(){pending=false;session=0;if(active)stopService(new Intent(this,CaptionService.class));setActive(false);}
-    @Override public void onBackPressed(){if(full!=null){hideFull();return;}if(web.canGoBack()){web.goBack();return;}super.onBackPressed();}
-    @Override protected void onStop(){super.onStop();if(!pending)stopCC();}
-    @Override protected void onDestroy(){stopCC();unregisterReceiver(receiver);web.destroy();super.onDestroy();}
+    @Override public void onBackPressed(){if(nativeFullscreen){nativeFullscreen=false;setFullscreen(false);fullscreenButton.setText("Ecran complet");return;}if(full!=null){hideFull();return;}if(web.getVisibility()==View.VISIBLE&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
+    @Override protected void onStop(){super.onStop();if(!pending){stopCC();player.pause();}}
+    @Override protected void onDestroy(){stopCC();unregisterReceiver(receiver);web.destroy();player.release();super.onDestroy();}
 }
