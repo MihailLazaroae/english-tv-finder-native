@@ -72,7 +72,14 @@ jobs:
           adb logcat -d -b crash > evidence/crash.log
           grep -q 'CC · EN OFF' evidence/view.xml
           adb shell pidof ro.englishtv.finder
+          adb logcat -v monotonic -s CaptionTiming:I > evidence/caption-timing.log &
           python3 scripts/exercise_ui.py
+      - name: Print E2E measurements
+        if: always()
+        run: |
+          cat evidence/latency.json || true
+          cat evidence/stability.json || true
+          cat evidence/crash.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

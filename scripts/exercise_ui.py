@@ -62,6 +62,9 @@ try:
     assert tap(root, ['Ecran complet'])
     time.sleep(3)
     root = snapshot('fullscreen')
+    if tap(root, ['Got it']):
+        time.sleep(3)
+        root = snapshot('fullscreen-confirmed')
     assert any(n.get('text', '').casefold() == 'ieșire ecran complet' for n in root.iter('node'))
     adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
     adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
@@ -95,6 +98,6 @@ finally:
         timings.sort()
         (out / 'latency.json').write_text(json.dumps(dict(
             method='Vosk word-end offset mapped to AudioRecord monotonic timestamp, then next UI animation callback; timestamp estimate, no independent acoustic ground truth',
-            count=len(timings), median_ms=timings[len(timings)//2],
+            invalid_negative_count=len(all_timings)-len(timings), count=len(timings), median_ms=timings[len(timings)//2],
             p95_ms=timings[min(len(timings)-1, int(len(timings)*0.95))], max_ms=max(timings)), indent=2))
     (out / 'crash.log').write_bytes(adb('logcat', '-d', '-b', 'crash'))
