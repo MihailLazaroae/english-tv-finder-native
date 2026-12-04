@@ -1,7 +1,7 @@
 name: English TV Finder Android verification
 on:
   push:
-    branches: [main]
+    branches: [e2e/native-validation]
     paths:
       - app/**
       - scripts/**
